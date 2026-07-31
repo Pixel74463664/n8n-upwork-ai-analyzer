@@ -1,0 +1,187 @@
+{
+  "name": "AI Agent workflow",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "minutes",
+              "minutesInterval": 30
+            }
+          ]
+        }
+      },
+      "id": "397a9cb6-71cb-41b3-8c71-01f2a27b8cc3",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.3,
+      "position": [
+        0,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "https://api.apify.com/v2/acts/upwork-vibe~upwork-job-scraper/run-sync-get-dataset-items?token=YOUR_APIFY_TOKEN",
+        "sendBody": true,
+        "specifyBody": "json",
+        "jsonBody": "{\n  \"limit\": 10,\n  \"searchPeriod\": \"1 day\",\n  \"includeKeywords.keywords\": [\n    \"n8n\"\n  ],\n  \"includeKeywords.matchTitle\": true,\n  \"includeKeywords.matchDescription\": true,\n  \"includeKeywords.matchSkills\": false\n}",
+        "options": {}
+      },
+      "id": "eff83dd5-8d35-4453-bbfc-5dbbbed79b5d",
+      "name": "HTTP Request",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.4,
+      "position": [
+        224,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Оціни вакансію від 1 до 10 для Junior AI Automation Engineer (знаю n8n, OpenAI API, Telegram Bots, HTTP Requests, REST API. Вчу JS, PostgreSQL, Docker).\n\nНазва: {{ $json.title }}\nОпис: {{ $json.description }}\n\nПоверни відповідь виключно у форматі JSON: {\"score\": 8, \"reason\": \"пояснення\", \"apply\": true, \"red_flags\": \"можливі проблеми\"}",
+        "batching": {}
+      },
+      "id": "d9d12721-ad48-42bb-bf0d-055460ddc63c",
+      "name": "Message a model",
+      "type": "@n8n/n8n-nodes-langchain.chainLlm",
+      "typeVersion": 1.9,
+      "position": [
+        448,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "model": "llama-3.3-70b-versatile",
+        "options": {}
+      },
+      "id": "1c8e9770-ac7c-4a36-8445-669c3cfba0b6",
+      "name": "Groq Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatGroq",
+      "typeVersion": 1,
+      "position": [
+        528,
+        336
+      ],
+      "credentials": {
+        "groqApi": {
+          "id": "pwx5vsk3jNuAfMaz",
+          "name": "Groq account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "mode": "runOnceForEachItem",
+        "jsCode": "let responseText = $input.item.json.text;\n\n// Прибираємо маркдаун-розмітку, яку інколи додає ШІ\nresponseText = responseText.replace(/```json/g, '').replace(/```/g, '').trim();\n\nconst parsedData = JSON.parse(responseText);\n\n// Беремо дані вакансії з HTTP Request (парний елемент)\nconst job = $('HTTP Request').item.json;\n\n// Форматуємо ціну/бюджет\nlet budgetInfo = 'Не вказано';\nif (job.budget) {\n  if (job.budget.fixedBudget) {\n    budgetInfo = '$' + job.budget.fixedBudget + ' (фіксований)';\n  } else if (job.budget.hourlyRate && (job.budget.hourlyRate.min || job.budget.hourlyRate.max)) {\n    budgetInfo = '$' + (job.budget.hourlyRate.min || 0) + ' - $' + (job.budget.hourlyRate.max || 0) + ' / год';\n  }\n}\n\nreturn {\n  json: {\n    score: parsedData.score,\n    reason: parsedData.reason,\n    apply: parsedData.apply,\n    red_flags: parsedData.red_flags,\n    title: job.title,\n    externalLink: job.externalLink,\n    budget: budgetInfo\n  }\n};"
+      },
+      "id": "bcff82bd-d0ed-4a74-b087-d63837d81f20",
+      "name": "Code in JavaScript",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        800,
+        112
+      ]
+    },
+    {
+      "parameters": {
+        "chatId": "1185524674",
+        "text": "=🔥 Нова вакансія (Оцінка: {{ $json.score }}/10)\n\n📌 Назва: {{ $json.title }}\n💰 Ціна: {{ $json.budget }}\n🔗 Посилання: {{ $json.externalLink }}\n\n🤔 Аналіз:\n{{ $json.reason }}\n\n🚩 Червоні прапорці:\n{{ $json.red_flags }}",
+        "additionalFields": {}
+      },
+      "id": "3adc7543-9400-43cd-92a7-f0084b08647e",
+      "name": "Send a text message",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        1024,
+        112
+      ],
+      "webhookId": "26cfdfd2-a738-42ef-a364-c7b932d1d685",
+      "credentials": {
+        "telegramApi": {
+          "id": "FRtgPmCjHS9asdit",
+          "name": "Telegram account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          {
+            "node": "HTTP Request",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "HTTP Request": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Groq Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Message a model",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "ea469659-8248-453c-9c26-0454d8ca63dc",
+  "meta": {
+    "templateId": "ready-to-run-ai-workflow",
+    "templateCredsSetupCompleted": true,
+    "instanceId": "13cf008a3fdcba3e7a2aac02a8a60c916d1e73cdf76fbbeb7b00553d4a255e68"
+  },
+  "nodeGroups": [],
+  "id": "KmInMAKhKW2fMlTQ",
+  "tags": []
+}
